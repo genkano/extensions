@@ -16,6 +16,7 @@ pub(crate) const ROOMS: &str = "165";
 const MAP_DATA: u64 = 41;
 /// Ce que porte un morceau de carte.
 mod channel {
+    pub(super) const GROUND: u64 = 2;
     pub(super) const OUTLINE: u64 = 4;
     pub(super) const ROOMS: u64 = 5;
     pub(super) const POSITION: u64 = 7;
@@ -51,30 +52,58 @@ impl Rooms {
 
 /// À quelle pièce appartient chaque case de la carte.
 pub(crate) struct Outline {
-    map: u32,
-    width: usize,
-    resolution: i64,
-    origin: (i64, i64),
-    cells: Vec<u8>,
+    pub(crate) map: u32,
+    pub(crate) width: usize,
+    /// En centimètres par case.
+    pub(crate) resolution: i64,
+    /// Où est la première case.
+    pub(crate) origin: (i64, i64),
+    pub(crate) cells: Vec<u8>,
+}
+
+/// Où est l'aspirateur, et vers où il regarde.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pose {
+    pub(crate) x: i64,
+    pub(crate) y: i64,
+    /// En centièmes de radian, à l'envers d'une montre, depuis la droite.
+    pub(crate) turned: i64,
+}
+
+/// Ce que la carte du sol dit de plus que les pièces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Ground {
+    pub(crate) map: u32,
+    /// Les quarts de tour que la personne lui a donnés dans l'application.
+    pub(crate) turns: u8,
+    pub(crate) base: Option<Pose>,
 }
 
 impl Outline {
     /// La pièce à cet endroit.
     pub(crate) fn room(&self, (x, y): (i64, i64), rooms: &Rooms) -> Option<u32> {
-        // Les numéros ne valent que pour leur carte.
-        if self.map != 0 && rooms.map != 0 && self.map != rooms.map {
+        if !self.suits(rooms.map) {
             return None;
         }
         let cell = |at: i64, origin: i64| {
             usize::try_from((at - origin + self.resolution / 2).div_euclid(self.resolution)).ok()
         };
         let (column, row) = (cell(x, self.origin.0)?, cell(y, self.origin.1)?);
+        self.holds(column, row).filter(|id| rooms.name(*id).is_some())
+    }
+
+    /// Les numéros de pièces ne valent que pour leur carte. Zéro : elle n'est pas dite.
+    pub(crate) fn suits(&self, map: u32) -> bool {
+        self.map == 0 || map == 0 || self.map == map
+    }
+
+    /// Le numéro écrit dans une case.
+    pub(crate) fn holds(&self, column: usize, row: usize) -> Option<u32> {
         if column >= self.width {
             return None;
         }
         // Les deux premiers bits disent si la case est un mur ou un sol.
-        let id = u32::from(self.cells.get(row.checked_mul(self.width)?.checked_add(column)?)? >> 2);
-        rooms.name(id).map(|_| id)
+        self.cells.get(row.checked_mul(self.width)?.checked_add(column)?).map(|cell| u32::from(cell >> 2))
     }
 }
 
@@ -82,7 +111,8 @@ impl Outline {
 pub(crate) enum Piece {
     Rooms(Rooms),
     Outline(Outline),
-    Position((i64, i64)),
+    Ground(Ground),
+    Position(Pose),
 }
 
 /// Lit un morceau de carte. `None` pour tout ce que Genkano n'utilise pas.
@@ -107,7 +137,8 @@ pub(crate) fn piece(whole: &[u8]) -> Option<Piece> {
             rooms(number(&all, 3), &all, 4).map(Piece::Rooms)
         }
         channel::OUTLINE => outline(body).map(Piece::Outline),
-        channel::POSITION => point(part(&fields(body)?, 1)?).map(Piece::Position),
+        channel::GROUND => ground(body).map(Piece::Ground),
+        channel::POSITION => pose(part(&fields(body)?, 1)?).map(Piece::Position),
         _ => None,
     }
 }
@@ -182,14 +213,34 @@ fn outline(body: &[u8]) -> Option<Outline> {
     })
 }
 
+/// La base et le sens de la carte, sans lire ses cases.
+fn ground(body: &[u8]) -> Option<Ground> {
+    let all = fields(body)?;
+    let about = fields(part(&all, 6)?)?;
+    // Une base s'écrit avec son genre, ou seule chez un modèle plus ancien.
+    let base = match part(&about, 10) {
+        Some(base) => part(&fields(base)?, 2).map(<[u8]>::to_vec),
+        None => part(&about, 6).map(<[u8]>::to_vec),
+    };
+    Some(Ground {
+        map: u32::try_from(number(&all, 8)).unwrap_or_default(),
+        turns: u8::try_from(number(&about, 9) / 90 % 4).unwrap_or_default(),
+        base: base.as_deref().and_then(pose),
+    })
+}
+
 /// Un endroit, dont les nombres peuvent être négatifs.
-fn point(body: &[u8]) -> Option<(i64, i64)> {
+fn pose(body: &[u8]) -> Option<Pose> {
     let all = fields(body)?;
     let signed = |field: u32| {
         let number = u32::try_from(number(&all, field)).ok()?;
         Some(i64::from((number >> 1) as i32 ^ -((number & 1) as i32)))
     };
-    Some((signed(1)?, signed(2)?))
+    Some(Pose { x: signed(1)?, y: signed(2)?, turned: signed(3)? })
+}
+
+fn point(body: &[u8]) -> Option<(i64, i64)> {
+    pose(body).map(|Pose { x, y, .. }| (x, y))
 }
 
 fn hexadecimal(text: &str) -> Option<Vec<u8>> {
@@ -326,11 +377,25 @@ pub(crate) mod tests {
         let Some(Piece::Outline(outline)) = piece(&plan()) else { panic!() };
         let room = |x, y| {
             let Some(Piece::Position(place)) = piece(&at(x, y)) else { panic!() };
-            outline.room(place, &rooms)
+            outline.room((place.x, place.y), &rooms)
         };
         assert_eq!((room(-100, -50), room(-55, -45), room(-90, 10)), (Some(3), Some(3), Some(5)));
         assert_eq!((room(-50, 0), room(-200, 0), room(0, -50), room(-100, 500)), (None, None, None, None));
         assert_eq!(outline.room((-100, -50), &Rooms { map: 9, ..rooms }), None);
+    }
+
+    /// Une base en (-80, -20), tournée vers le haut, sur une carte tournée d'un quart.
+    pub(crate) fn floor() -> Vec<u8> {
+        let pose = Writer::default().number(1, zigzag(-80)).number(2, zigzag(-20)).number(3, zigzag(157)).done();
+        let base = Writer::default().number(1, 1_u32).bytes(2, &pose).done();
+        let about = Writer::default().number(9, 90_u32).bytes(10, &base).done();
+        sent(2, &Writer::default().bytes(6, &about).number(8, 8_u32).done())
+    }
+
+    #[test]
+    fn the_floor_tells_where_the_base_is() {
+        let Some(Piece::Ground(ground)) = piece(&floor()) else { panic!() };
+        assert_eq!(ground, Ground { map: 8, turns: 1, base: Some(Pose { x: -80, y: -20, turned: 157 }) });
     }
 
     #[test]

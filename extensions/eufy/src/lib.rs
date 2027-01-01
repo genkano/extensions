@@ -6,9 +6,12 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use genkano_eufy::{Action, Door, Driver, Link, Lost, Output, Reply, Request, Room, Touch, Water};
+use genkano_eufy::{
+    Action, Door, Driver, Link, Lost, Mark, Output, Plan, Reply, Request, Room, Shape as RoomShape, Touch, Water,
+};
 use genkano_kit::account::Stage;
 use genkano_kit::controls::{self, Control, Panel, Reading, Shape};
+use genkano_kit::maps::{self, Point, Sign, Zone};
 use genkano_kit::provider::{self, Availability, Report};
 use genkano_kit::{
     Adjustment, Answer, ControlValue, Event, Extension, Header, Order, RequestFailure, SignIn, SocketData, StateChange,
@@ -200,6 +203,16 @@ fn tell(output: Output) {
                 }
             }
         }
+        Output::Plans(plans) => {
+            let plans: Vec<_> = plans.into_iter().map(plan).collect();
+            if let Err(refusal) = maps::offer(&plans) {
+                log::error(&format!("plan refusé : {refusal:?}"));
+            }
+        }
+        Output::Marks(device, marks) => {
+            let marks: Vec<_> = marks.into_iter().map(mark).collect();
+            maps::place(device.as_str(), &marks);
+        }
         Output::Adjusted(request, Ok(())) => controls::sent(request, &[], None),
         Output::Adjusted(request, Err(reason)) => controls::failed(request, &reason),
         Output::Warning(warning) => log::warning(&warning),
@@ -244,6 +257,27 @@ fn panel(known: genkano_eufy::Panel) -> Panel {
         all.push(control(CLEAN.into(), "Nettoyer les pièces choisies", Shape::Button));
     }
     Panel { device: device.into(), controls: all }
+}
+
+/// Chaque pièce du plan se choisit comme dans les réglages.
+fn plan(Plan { device, width, height, shapes }: Plan) -> maps::Plan {
+    let zone = |RoomShape { room, name, outline }: RoomShape| {
+        let outline = outline.into_iter().map(|ring| ring.into_iter().map(point).collect()).collect();
+        Zone { name, outline, control: Some(room_id(room)) }
+    };
+    maps::Plan { device: device.into(), width, height, zones: shapes.into_iter().map(zone).collect() }
+}
+
+fn mark(Mark { base, at, heading }: Mark) -> maps::Mark {
+    maps::Mark {
+        sign: if base { Sign::Base } else { Sign::Device },
+        at: point(at),
+        heading: (!base).then_some(heading),
+    }
+}
+
+fn point((x, y): (u32, u32)) -> Point {
+    Point { x, y }
 }
 
 fn say(device: DeviceId, control: String, value: ControlValue) {

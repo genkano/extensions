@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::account::APP;
-use crate::map::{self, Outline, Piece, Room, Rooms};
+use crate::map::{self, Ground, Outline, Piece, Pose, Room, Rooms};
+use crate::plan::{self, Frame, Mark, Plan};
 use crate::robot::{
     Activity, BATTERY, CONTROL, Listed, Points, STATION, STATUS, Water, activity, battery, order, read, refusal, water,
 };
@@ -68,6 +69,10 @@ pub enum Output {
     Chosen(DeviceId, u32, bool),
     /// La pièce où l'aspirateur se trouve, si elle est connue.
     Here(DeviceId, Option<String>),
+    /// Les plans de tous les aspirateurs qui en ont un, à la place des précédents.
+    Plans(Vec<Plan>),
+    /// Tous les repères du plan de cet aspirateur.
+    Marks(DeviceId, Vec<Mark>),
     /// La demande faite par un réglage a réussi, ou pourquoi elle a échoué.
     Adjusted(u64, Result<(), String>),
     /// Ce que rend [`Controller::saved`] a changé.
@@ -123,7 +128,12 @@ struct Known {
     /// Les pièces choisies, dans l'ordre où elles sont montrées.
     chosen: BTreeSet<u32>,
     outline: Option<Outline>,
-    place: Option<(i64, i64)>,
+    ground: Option<Ground>,
+    place: Option<Pose>,
+    /// Le plan tiré de la carte, et comment y poser un repère.
+    plan: Option<(Plan, Frame)>,
+    /// Les repères dits à la maison.
+    marks: Vec<Mark>,
     water: Water,
     /// La pièce dite à la maison.
     here: Option<Option<u32>>,
@@ -157,7 +167,10 @@ impl Known {
             rooms: None,
             chosen: BTreeSet::new(),
             outline: None,
+            ground: None,
             place: None,
+            plan: None,
+            marks: Vec::new(),
             water: Water::default(),
             here: None,
             starting: None,
@@ -246,6 +259,7 @@ impl Known {
         match piece {
             Piece::Rooms(rooms) => return self.learn(rooms),
             Piece::Outline(outline) => self.outline = Some(outline),
+            Piece::Ground(ground) => self.ground = Some(ground),
             Piece::Position(place) => self.place = Some(place),
         }
         false
@@ -255,12 +269,39 @@ impl Known {
     fn locate(&mut self, out: &mut Vec<Output>) {
         let (Some(rooms), Some(id)) = (&self.rooms, self.listed.id()) else { return };
         let here = match (&self.outline, self.place) {
-            (Some(outline), Some(place)) => outline.room(place, rooms),
+            (Some(outline), Some(place)) => outline.room((place.x, place.y), rooms),
             _ => None,
         };
         if self.here != Some(here) {
             self.here = Some(here);
             out.push(Output::Here(id, here.and_then(|here| rooms.name(here)).map(str::to_owned)));
+        }
+    }
+
+    /// Dessine le plan de nouveau. Rend vrai s'il change.
+    fn draw(&mut self) -> bool {
+        let drawn = match (&self.outline, &self.rooms, self.listed.id()) {
+            (Some(outline), Some(rooms), Some(id)) => plan::draw(id, outline, rooms, self.ground.as_ref()),
+            _ => None,
+        };
+        let changed = self.plan != drawn;
+        if drawn.is_none() {
+            // La maison les oublie avec le plan.
+            self.marks.clear();
+        }
+        self.plan = drawn;
+        changed
+    }
+
+    /// Pose les repères sur le plan, s'ils ont bougé.
+    fn mark(&mut self, out: &mut Vec<Output>) {
+        let Some((Plan { device, .. }, frame)) = &self.plan else { return };
+        let base = self.ground.and_then(|ground| ground.base).and_then(|pose| frame.mark(pose, true));
+        let robot = self.place.and_then(|pose| frame.mark(pose, false));
+        let marks: Vec<_> = base.into_iter().chain(robot).collect();
+        if self.marks != marks {
+            self.marks.clone_from(&marks);
+            out.push(Output::Marks(device.clone(), marks));
         }
     }
 
@@ -511,13 +552,17 @@ impl Controller {
         self.heard = true;
         if topic.starts_with("biz/") {
             let Some(piece) = map::piece(payload) else { return out };
+            let moved = matches!(piece, Piece::Position(_));
             let learned = known.take(piece);
+            // Sa place change souvent, et le plan presque jamais.
+            let redrawn = !moved && known.draw();
             if learned {
                 out.push(Output::Save);
                 self.show(&mut out);
             } else {
                 known.locate(&mut out);
             }
+            self.mark(redrawn, &mut out);
             return out;
         }
         let Some(points) = serde_json::from_slice(payload).ok().and_then(|whole| points(whole, 0)) else {
@@ -544,14 +589,27 @@ impl Controller {
         if learned {
             out.push(Output::Save);
         }
+        let redrawn = learned && known.draw();
         if learned || filled == Some(true) {
             self.show(&mut out);
+            self.mark(redrawn, &mut out);
         } else if filled.is_some()
             && let Some(id) = known.listed.id()
         {
             out.push(Output::Water(id, known.water.clone()));
         }
         out
+    }
+
+    /// Montre les plans s'ils changent, puis ce qui a bougé dessus.
+    fn mark(&mut self, redrawn: bool, out: &mut Vec<Output>) {
+        if redrawn {
+            let plans = self.devices.values().filter_map(|known| known.plan.as_ref().map(|(plan, _)| plan.clone()));
+            out.push(Output::Plans(plans.collect()));
+        }
+        for known in self.devices.values_mut() {
+            known.mark(out);
+        }
     }
 
     /// Montre les réglages de tous les aspirateurs, puis ce qui en est connu.
@@ -651,7 +709,7 @@ impl Controller {
             self.others = others;
         }
         let mut before = std::mem::take(&mut self.devices);
-        let (mut told, mut learned) = (Vec::new(), false);
+        let (mut told, mut learned, mut redrawn) = (Vec::new(), false, false);
         for (listed, points) in found.into_iter().take(MAX_ROBOTS) {
             let known = before.remove(&listed.serial);
             let new = known.is_none();
@@ -673,6 +731,7 @@ impl Controller {
             learned |= known.fill(&points).is_some();
             if let Some(rooms) = points.get(map::ROOMS).and_then(map::table) {
                 learned |= known.learn(rooms);
+                redrawn |= known.draw();
             }
             self.devices.insert(known.listed.serial.clone(), known);
         }
@@ -680,6 +739,7 @@ impl Controller {
             out.push(Output::Save);
             self.show(&mut out);
         }
+        self.mark(redrawn, &mut out);
         out.extend(told);
         self.advance(now_ms, &mut out);
         out
@@ -920,10 +980,26 @@ mod tests {
         let mut controller = ready();
         controller.message(TOPIC, &told(&json!({"165": map::tests::given()})), 2);
         assert!(controller.message(MAP, &map::tests::at(-100, -50), 3).is_empty());
-        let here = |name: &str| [Output::Here(id(), Some(name.into()))];
-        assert_eq!(controller.message(MAP, &map::tests::plan(), 3), here("Cuisine"));
+        let here = |name: &str| Output::Here(id(), Some(name.into()));
+        let robot = |at, heading| Mark { base: false, at, heading };
+        let out = controller.message(MAP, &map::tests::plan(), 3);
+        let [first, Output::Plans(plans), Output::Marks(device, marks)] = &out[..] else { panic!("{out:?}") };
+        assert_eq!((first, device, &marks[..]), (&here("Cuisine"), &id(), &[robot((45, 95), 90)][..]));
+        let names: Vec<_> = plans[0].shapes.iter().map(|shape| (shape.room, shape.name.as_str())).collect();
+        assert_eq!((plans.len(), names), (1, vec![(3, "Cuisine"), (5, "Chambre 2")]));
+
+        // Ensuite, seuls les repères bougent.
+        let out = controller.message(MAP, &map::tests::at(-60, -50), 3);
+        assert_eq!(out, [Output::Marks(id(), vec![robot((85, 95), 90)])]);
         assert!(controller.message(MAP, &map::tests::at(-60, -50), 3).is_empty());
-        assert_eq!(controller.message(MAP, &map::tests::at(-90, 10), 3), here("Chambre 2"));
+        let out = controller.message(MAP, &map::tests::at(-90, 10), 3);
+        assert_eq!(out[0], here("Chambre 2"));
+
+        // Le sol dit où est la base, et que la carte est tournée.
+        let out = controller.message(MAP, &map::tests::floor(), 3);
+        let [Output::Plans(_), Output::Marks(_, marks)] = &out[..] else { panic!("{out:?}") };
+        assert_eq!((marks.len(), marks[0].base), (2, true), "{marks:?}");
+        assert!(controller.message(MAP, &map::tests::floor(), 3).is_empty());
         assert!(controller.message(MAP, b"abc", 3).is_empty());
         assert!(controller.link().unwrap().map);
     }

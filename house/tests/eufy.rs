@@ -348,6 +348,13 @@ async fn a_eufy_robot_is_linked_and_driven() {
     // Une pièce choisie se nettoie, puis le choix s'efface.
     state(&url, &cookie, |message| setting(message, "here") == "Salon").await;
     state(&url, &cookie, |message| setting(message, "clean-water") == "76 %").await;
+    // Son plan montre les deux pièces, qui se choisissent, et lui dans la seconde.
+    let home = state(&url, &cookie, |message| message["maps"][ROBOT]["marks"][0].is_object()).await;
+    let map = &home["maps"][ROBOT];
+    assert_eq!((&map["width"], &map["height"]), (&json!(140), &json!(90)));
+    let zones = map["zones"].as_array().unwrap().iter().map(|zone| (&zone["name"], &zone["control"]));
+    assert_eq!(zones.collect::<Vec<_>>(), [(&json!("Cuisine"), &json!("room-3")), (&json!("Salon"), &json!("room-4"))]);
+    assert_eq!(map["marks"], json!([{"sign": "device", "at": [95, 45], "heading": 90}]));
     let adjust = json!({"device": ROBOT, "control": "room-3", "value": true});
     screen.send(Message::text(adjust.to_string())).await.unwrap();
     state(&url, &cookie, |message| setting(message, "room-3") == true).await;
