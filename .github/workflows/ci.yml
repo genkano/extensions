@@ -1,0 +1,55 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  logique:
+    name: Format, analyse et logique
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-wasip2 && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            extensions
+      - run: shellcheck -s sh tools/*.sh
+      - run: sh tools/check-version.sh
+      - run: cargo fmt --all --check
+      - run: cargo fmt --all --check --manifest-path extensions/Cargo.toml
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked --manifest-path extensions/Cargo.toml -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --manifest-path extensions/Cargo.toml
+
+  maison:
+    name: Dans une vraie maison
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip2 && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - id: genkano
+        uses: actions/cache@v5
+        with:
+          path: target/genkano
+          key: genkano-${{ runner.os }}-${{ hashFiles('tools/genkano-version', 'tools/genkano.sh') }}
+      - if: steps.genkano.outputs.cache-hit != 'true'
+        run: sh tools/genkano.sh
+      - run: sudo apt-get update && sudo apt-get install -y mosquitto
+      # Ubuntu interdit à Mosquitto de lire le réglage écrit par l'essai.
+      - run: sudo apparmor_parser -R /etc/apparmor.d/*mosquitto*
+      - run: cargo test -p genkano-house --locked -- --include-ignored

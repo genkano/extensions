@@ -9,9 +9,12 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use genkano_apple_tv::simulated::Apple;
-use genkano_extension::PeerIdentity;
 use genkano_link::wire::{Writer, fields, put_varint, varint};
+use getrandom::SysRng;
 use mdns_sd::{ServiceDaemon, ServiceInfo};
+use rcgen::{CertificateParams, KeyPair, PKCS_RSA_SHA256};
+use rsa::PrivateKey;
+use rsa::pkcs8::EncodePrivateKey;
 use rustls::client::danger::HandshakeSignatureValid;
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, UnixTime};
@@ -74,8 +77,24 @@ fn cryptography() -> CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
+/// Le certificat d'un téléviseur, avec une clé RSA, et sa clé.
+struct Identity {
+    certificate: Vec<u8>,
+    key: Vec<u8>,
+}
+
+impl Identity {
+    fn create() -> Self {
+        let key = PrivateKey::new(&mut SysRng, 2048).unwrap().to_pkcs8_der().unwrap().as_bytes().to_vec();
+        let pair = PrivatePkcs8KeyDer::from(key.as_slice());
+        let pair = KeyPair::from_pkcs8_der_and_sign_algo(&pair, &PKCS_RSA_SHA256).unwrap();
+        let certificate = CertificateParams::default().self_signed(&pair).unwrap().der().to_vec();
+        Self { certificate, key }
+    }
+}
+
 /// Écoute sur ce port avec ce certificat.
-async fn listen(port: u16, own: &PeerIdentity, asks: bool) -> (TcpListener, TlsAcceptor) {
+async fn listen(port: u16, own: &Identity, asks: bool) -> (TcpListener, TlsAcceptor) {
     let provider = cryptography();
     let builder = ServerConfig::builder_with_provider(Arc::new(provider.clone()));
     let builder = builder.with_safe_default_protocol_versions().unwrap();
@@ -129,7 +148,7 @@ struct Television {
 
 impl Television {
     async fn start() -> Self {
-        let own = PeerIdentity::create().unwrap();
+        let own = Identity::create();
         let (shown, code) = watch::channel(String::new());
         let trusted = Arc::new(watch::Sender::new(None));
         let pairing = listen(6467, &own, true).await;
@@ -235,7 +254,7 @@ async fn remote((listener, acceptor): (TcpListener, TlsAcceptor), trusted: Arc<w
 
 /// Un Chromecast qui joue un morceau.
 async fn speaker(heard: mpsc::UnboundedSender<String>) {
-    let own = PeerIdentity::create().unwrap();
+    let own = Identity::create();
     let (listener, acceptor) = listen(8009, &own, false).await;
     let (mut level, mut playing) = (0.5, true);
     loop {
@@ -472,7 +491,7 @@ impl Samsung {
     }
 
     async fn remote(self) {
-        let own = PeerIdentity::create().unwrap();
+        let own = Identity::create();
         let (listener, acceptor) = listen(8002, &own, false).await;
         loop {
             let (stream, _) = listener.accept().await.unwrap();
