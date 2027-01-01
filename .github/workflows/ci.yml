@@ -22,6 +22,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-wasip2 && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Sans cela, un réglage de compilation changé garde l'ancien cache pour toujours.
+          key: ${{ hashFiles('Cargo.toml', 'extensions/Cargo.toml') }}
           workspaces: |
             .
             extensions
@@ -42,6 +44,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --target wasm32-wasip2 && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ hashFiles('Cargo.toml') }}
       - id: genkano
         uses: actions/cache@v5
         with:
@@ -49,7 +53,11 @@ jobs:
           key: genkano-${{ runner.os }}-${{ hashFiles('tools/genkano-version', 'tools/genkano.sh') }}
       - if: steps.genkano.outputs.cache-hit != 'true'
         run: sh tools/genkano.sh
-      - run: sudo apt-get update && sudo apt-get install -y mosquitto
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.155
+      # La liste des paquets de la machine suffit presque toujours : la relire prend parfois des minutes.
+      - run: sudo apt-get install -y mosquitto || { sudo apt-get update && sudo apt-get install -y mosquitto; }
       # Ubuntu interdit à Mosquitto de lire le réglage écrit par l'essai.
       - run: sudo apparmor_parser -R /etc/apparmor.d/*mosquitto*
-      - run: cargo test -p genkano-house --locked -- --include-ignored
+      - run: cargo nextest run -p genkano-house --locked --run-ignored all --no-fail-fast
