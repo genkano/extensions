@@ -63,6 +63,14 @@ fn genkano() -> PathBuf {
     program
 }
 
+/// Les extensions livrées avec Genkano, compilées par `tools/genkano.sh`.
+pub fn shipped() -> PathBuf {
+    let folder =
+        std::env::var_os("GENKANO_SHIPPED").map_or_else(|| root().join("target/genkano/shipped"), PathBuf::from);
+    assert!(folder.exists(), "installe d'abord Genkano : sh tools/genkano.sh");
+    folder
+}
+
 /// Compile une extension de ce dépôt.
 pub fn built(folder: &str, name: &str) -> Vec<u8> {
     compiled(folder, name, &[])

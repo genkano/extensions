@@ -9,6 +9,7 @@ Le code des extensions officielles que [Genkano](https://github.com/Genkano/genk
 | `cast` | Les appareils Google Cast |
 | `eufy` | L'aspirateur d'un compte eufy |
 | `hilo` | Les appareils d'un compte Hilo |
+| `jura` | Une machine à café Jura, par un relais Bluetooth |
 | `samsung-tv` | Les téléviseurs Samsung |
 | `tuya` | Les appareils d'un compte Smart Life ou Tuya Smart |
 | `wyze` | Les prises et les caméras d'un compte Wyze |
@@ -31,7 +32,7 @@ cargo test --workspace -- --include-ignored
 cargo test --workspace --manifest-path extensions/Cargo.toml
 ```
 
-`tools/genkano.sh` compile Genkano, en quelques minutes la première fois. Pour essayer avec un autre programme, donner son chemin dans `GENKANO`. Les essais d'eufy et de Tuya demandent Mosquitto.
+`tools/genkano.sh` compile Genkano, en quelques minutes la première fois. Pour essayer avec un autre programme, donner son chemin dans `GENKANO`, et dans `GENKANO_SHIPPED` le dossier de ses extensions livrées. Les essais d'eufy et de Tuya demandent Mosquitto.
 
 Compiler une extension pour l'installer depuis un fichier, dans l'écran « Extensions » :
 
