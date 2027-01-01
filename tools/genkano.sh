@@ -5,7 +5,9 @@ set -eu
 cd "$(dirname "$0")/.."
 version=$(cat tools/genkano-version)
 source=target/genkano/source
-if [ ! -d "$source" ]; then
+# Le cache de GitHub garde parfois ce dossier sans son dépôt.
+if [ ! -e "$source/.git" ]; then
+    rm -rf "$source"
     git clone --quiet --depth 1 --branch "$version" https://github.com/Genkano/genkano "$source"
 elif [ "$(git -C "$source" describe --tags --exact-match 2>/dev/null)" != "$version" ]; then
     git -C "$source" fetch --quiet --depth 1 origin "refs/tags/$version:refs/tags/$version"
