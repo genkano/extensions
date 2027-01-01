@@ -15,9 +15,9 @@ publish = false
 
 [workspace.dependencies]
 # La même étiquette que dans `extensions/Cargo.toml` et `tools/genkano-version`.
-genkano-esphome = { git = "https://github.com/Genkano/genkano", tag = "v0.8.0" }
-genkano-link = { git = "https://github.com/Genkano/genkano", tag = "v0.8.0" }
-genkano-model = { git = "https://github.com/Genkano/genkano", tag = "v0.8.0" }
+genkano-esphome = { git = "https://github.com/Genkano/genkano", tag = "v0.9.0" }
+genkano-link = { git = "https://github.com/Genkano/genkano", tag = "v0.9.0" }
+genkano-model = { git = "https://github.com/Genkano/genkano", tag = "v0.9.0" }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 base64 = "0.23"
 getrandom = { version = "0.4", features = ["sys_rng"] }

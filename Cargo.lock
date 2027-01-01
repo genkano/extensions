@@ -545,8 +545,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-esphome"
-version = "0.8.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
+version = "0.9.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.9.0#e128ee6d0eb688eec8e582a850515fe366069b63"
 dependencies = [
  "genkano-link",
  "genkano-model",
@@ -615,8 +615,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-link"
-version = "0.8.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
+version = "0.9.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.9.0#e128ee6d0eb688eec8e582a850515fe366069b63"
 dependencies = [
  "genkano-model",
  "serde",
@@ -625,8 +625,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-model"
-version = "0.8.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
+version = "0.9.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.9.0#e128ee6d0eb688eec8e582a850515fe366069b63"
 dependencies = [
  "serde",
  "thiserror",
