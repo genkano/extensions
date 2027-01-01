@@ -32,7 +32,7 @@ cargo test --workspace -- --include-ignored
 cargo test --workspace --manifest-path extensions/Cargo.toml
 ```
 
-`tools/genkano.sh` compile Genkano, en quelques minutes la première fois. Pour essayer avec un autre programme, donner son chemin dans `GENKANO`, et dans `GENKANO_SHIPPED` le dossier de ses extensions livrées. Les essais d'eufy et de Tuya demandent Mosquitto.
+`tools/genkano.sh` compile Genkano, en quelques minutes la première fois. Pour essayer avec un autre programme, donner son chemin dans `GENKANO`, et dans `GENKANO_SHIPPED` le dossier de ses extensions livrées. Les essais d'eufy et de Tuya demandent Mosquitto. GitHub lance ceux de `house` tous ensemble, avec [cargo-nextest](https://nexte.st) ; la même commande marche ici : `cargo nextest run -p genkano-house --run-ignored all`.
 
 Compiler une extension pour l'installer depuis un fichier, dans l'écran « Extensions » :
 
