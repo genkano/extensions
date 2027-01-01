@@ -544,6 +544,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "genkano-esphome"
+version = "0.8.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
+dependencies = [
+ "genkano-link",
+ "genkano-model",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "genkano-eufy"
 version = "0.1.0"
 dependencies = [
@@ -573,6 +585,8 @@ dependencies = [
  "base64",
  "futures-util",
  "genkano-apple-tv",
+ "genkano-esphome",
+ "genkano-jura",
  "genkano-link",
  "getrandom 0.4.4",
  "md-5",
@@ -590,9 +604,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "genkano-jura"
+version = "0.1.0"
+dependencies = [
+ "genkano-link",
+ "genkano-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "genkano-link"
-version = "0.7.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.7.0#ff4e39c72917387d7b97d0279c3b49ce28dde49f"
+version = "0.8.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
 dependencies = [
  "genkano-model",
  "serde",
@@ -601,8 +625,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-model"
-version = "0.7.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.7.0#ff4e39c72917387d7b97d0279c3b49ce28dde49f"
+version = "0.8.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
 dependencies = [
  "serde",
  "thiserror",

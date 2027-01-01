@@ -348,9 +348,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "genkano-jura"
+version = "0.1.0"
+dependencies = [
+ "genkano-link",
+ "genkano-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "genkano-kit"
 version = "0.1.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.7.0#ff4e39c72917387d7b97d0279c3b49ce28dde49f"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
 dependencies = [
  "genkano-link",
  "genkano-model",
@@ -359,8 +369,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-link"
-version = "0.7.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.7.0#ff4e39c72917387d7b97d0279c3b49ce28dde49f"
+version = "0.8.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
 dependencies = [
  "genkano-model",
  "serde",
@@ -369,8 +379,8 @@ dependencies = [
 
 [[package]]
 name = "genkano-model"
-version = "0.7.0"
-source = "git+https://github.com/Genkano/genkano?tag=v0.7.0#ff4e39c72917387d7b97d0279c3b49ce28dde49f"
+version = "0.8.0"
+source = "git+https://github.com/Genkano/genkano?tag=v0.8.0#bfabb1b85941f80cff7ad2b72170200db8ee1251"
 dependencies = [
  "serde",
  "thiserror",
@@ -516,6 +526,16 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jura"
+version = "0.1.0"
+dependencies = [
+ "genkano-jura",
+ "genkano-kit",
+ "genkano-link",
+ "genkano-model",
+]
 
 [[package]]
 name = "leb128fmt"
