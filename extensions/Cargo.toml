@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["android-tv", "apple-tv", "cast", "eufy", "hilo", "jura", "samsung-tv", "tuya", "wyze"]
+members = ["android-tv", "apple-tv", "cast", "eufy", "hilo", "jura", "remotes", "samsung-tv", "tuya", "wyze"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,6 +19,7 @@ genkano-cast = { path = "../crates/cast" }
 genkano-eufy = { path = "../crates/eufy" }
 genkano-hilo = { path = "../crates/hilo" }
 genkano-jura = { path = "../crates/jura" }
+genkano-remotes = { path = "../crates/remotes" }
 genkano-samsung-tv = { path = "../crates/samsung-tv" }
 genkano-tuya = { path = "../crates/tuya" }
 genkano-wyze = { path = "../crates/wyze" }

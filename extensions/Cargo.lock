@@ -387,6 +387,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "genkano-remotes"
+version = "0.1.0"
+dependencies = [
+ "genkano-link",
+ "genkano-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "genkano-samsung-tv"
 version = "0.1.0"
 dependencies = [
@@ -651,6 +661,16 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "remotes"
+version = "0.1.0"
+dependencies = [
+ "genkano-kit",
+ "genkano-link",
+ "genkano-model",
+ "genkano-remotes",
+]
 
 [[package]]
 name = "rustc_version"

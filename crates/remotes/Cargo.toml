@@ -1,0 +1,22 @@
+[package]
+name = "genkano-remotes"
+description = "Apprend les touches des télécommandes infrarouges et radio, et les rejoue"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+genkano-link.workspace = true
+genkano-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Une télécommande et un émetteur simulés, pour les essais dans une vraie maison.
+simulated = []
