@@ -1,7 +1,7 @@
 {
   "id": "jura",
   "name": "Jura",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Les machines à café Jura Z8, par Bluetooth : préparer un café, enregistrer tes recettes, les mettre en file et suivre l’entretien.",
   "needs": "0.13",
   "permissions": {
@@ -67,6 +67,7 @@
       "{drink} : la machine verse le café": "{drink}: pouring the coffee",
       "{drink} : la machine verse l'eau": "{drink}: pouring the water",
       "{drink} : la machine prépare la boisson": "{drink}: preparing the drink",
+      "{drink} : la machine termine la boisson": "{drink}: finishing the drink",
       "La tasse est en place": "The cup is in place",
       "Relancer ce café": "Start this coffee again",
       "Boisson": "Drink",

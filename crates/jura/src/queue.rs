@@ -14,8 +14,12 @@ const START_MS: u64 = 90_000;
 const LONGEST_MS: u64 = 8 * 60_000;
 /// Une alerte réglée plus tard ne lance plus rien : la personne est peut-être partie.
 const PATIENCE_MS: u64 = 5 * 60_000;
-/// Un court silence peut séparer le lait et le café.
-const QUIET: u8 = 3;
+/// Le repos après « savoure » : la machine peut encore rincer le lait.
+const REST_MS: u64 = 3_000;
+/// « Savoure » peut rester affiché tant que la tasse est là.
+const ENJOY_MS: u64 = 10_000;
+/// Sans « savoure », un silence peut n'être qu'une pause entre le lait et le café.
+const SILENCE_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Waiting {
@@ -42,11 +46,16 @@ pub(crate) enum Phase {
     Starting {
         since_ms: u64,
         before: Option<u32>,
+        /// Son compteur a augmenté : elle coule, ou elle a coulé.
+        counted: bool,
     },
     Brewing {
         since_ms: u64,
         what: &'static str,
-        quiet: u8,
+        /// Depuis quand la machine dit de savourer.
+        done_ms: Option<u64>,
+        /// Depuis quand elle ne fait plus rien.
+        rest_ms: Option<u64>,
     },
     /// Attend que la personne décide de continuer.
     Stopped(&'static str),
@@ -152,6 +161,9 @@ impl Queue {
     pub(crate) fn advance(&mut self, seen: Seen<'_>, before: Option<u32>, now_ms: u64) -> Option<Coffee> {
         let late = |since_ms: u64, most_ms: u64| now_ms.saturating_sub(since_ms) > most_ms;
         match self.phase {
+            // Une machine qui ne dit pas où elle en est compte quand même ses cafés. Le
+            // compteur augmente dès le début : il ne prouve la fin qu'après ce délai.
+            Phase::Starting { since_ms, counted: true, .. } if late(since_ms, START_MS) => self.finished(),
             Phase::Starting { since_ms, .. } if late(since_ms, START_MS) => {
                 self.phase = Phase::Stopped("la machine n'a pas commencé ce café");
             }
@@ -162,7 +174,7 @@ impl Queue {
             }
             Phase::Idle | Phase::Blocked { .. } => {
                 let coffee = &self.waiting.front()?.coffee;
-                let busy = matches!(seen.progress, Some(Progress::Brewing(_)));
+                let busy = matches!(seen.progress, Some(Progress::Brewing(_) | Progress::Busy));
                 let reason = match seen.status {
                     None => Some("la machine ne répond pas"),
                     Some(_) if busy => Some("la machine prépare déjà une boisson"),
@@ -170,7 +182,7 @@ impl Queue {
                 };
                 let Some(reason) = reason else {
                     let coffee = coffee.clone();
-                    self.phase = Phase::Starting { since_ms: now_ms, before };
+                    self.phase = Phase::Starting { since_ms: now_ms, before, counted: false };
                     return Some(coffee);
                 };
                 let since_ms = if let Phase::Blocked { since_ms, .. } = self.phase { since_ms } else { now_ms };
@@ -185,17 +197,31 @@ impl Queue {
         None
     }
 
-    /// La machine dit où en est la boisson.
+    /// La machine dit où en est la boisson. Finie trop tôt, elle laisserait partir la
+    /// suivante vers une machine occupée, qui l'ignore.
     pub(crate) fn progressed(&mut self, progress: Progress, now_ms: u64) {
+        let lasts = |since_ms: u64, least_ms: u64| now_ms.saturating_sub(since_ms) >= least_ms;
         match (&mut self.phase, progress) {
             (Phase::Starting { .. }, Progress::Brewing(what)) => {
-                self.phase = Phase::Brewing { since_ms: now_ms, what, quiet: 0 };
+                self.phase = Phase::Brewing { since_ms: now_ms, what, done_ms: None, rest_ms: None };
             }
-            (Phase::Brewing { what, quiet, .. }, Progress::Brewing(now)) => (*what, *quiet) = (now, 0),
-            (Phase::Brewing { .. }, Progress::Done) => self.finished(),
-            (Phase::Brewing { quiet, .. }, Progress::Idle) => {
-                *quiet += 1;
-                if *quiet >= QUIET {
+            (Phase::Brewing { what, done_ms, rest_ms, .. }, Progress::Brewing(now)) => {
+                (*what, *done_ms, *rest_ms) = (now, None, None);
+            }
+            (Phase::Brewing { what, done_ms, rest_ms, .. }, Progress::Done) => {
+                (*what, *rest_ms) = ("termine la boisson", None);
+                if lasts(*done_ms.get_or_insert(now_ms), ENJOY_MS) {
+                    self.finished();
+                }
+            }
+            (Phase::Brewing { done_ms, rest_ms, .. }, Progress::Busy) => {
+                *done_ms = done_ms.map(|_| now_ms);
+                *rest_ms = None;
+            }
+            (Phase::Brewing { done_ms: None, rest_ms, .. }, Progress::Other) => *rest_ms = None,
+            (Phase::Brewing { done_ms, rest_ms, .. }, Progress::Idle | Progress::Other) => {
+                let least_ms = if done_ms.is_some() { REST_MS } else { SILENCE_MS };
+                if lasts(*rest_ms.get_or_insert(now_ms), least_ms) {
                     self.finished();
                 }
             }
@@ -204,18 +230,22 @@ impl Queue {
         }
     }
 
-    /// Le compteur de cette boisson. Une machine qui ne dit pas où elle en est compte
-    /// quand même ses cafés.
+    /// Le compteur de cette boisson.
     pub(crate) fn counted(&mut self, now: u32) {
-        if matches!(self.phase, Phase::Starting { before: Some(before), .. } if now > before) {
-            self.finished();
+        if let Phase::Starting { before: Some(before), counted, .. } = &mut self.phase {
+            *counted |= now > *before;
         }
     }
 
     /// La machine a refusé la demande, ou la liaison s'est coupée avant de le savoir.
     pub(crate) fn lost(&mut self) {
-        if matches!(self.phase, Phase::Starting { .. }) {
-            self.phase = Phase::Stopped("la liaison s'est coupée : regarde si ce café a coulé");
+        match &mut self.phase {
+            Phase::Starting { .. } => {
+                self.phase = Phase::Stopped("la liaison s'est coupée : regarde si ce café a coulé");
+            }
+            // Le temps passé sans nouvelles n'est pas du repos.
+            Phase::Brewing { done_ms, rest_ms, .. } => (*done_ms, *rest_ms) = (None, None),
+            _ => {}
         }
     }
 
@@ -251,6 +281,9 @@ mod tests {
     fn brew(queue: &mut Queue) {
         queue.progressed(Progress::Brewing("moud le café"), 0);
         queue.progressed(Progress::Done, 0);
+        assert!(queue.is_pouring());
+        queue.progressed(Progress::Idle, 1_000);
+        queue.progressed(Progress::Idle, 1_000 + REST_MS);
     }
 
     #[test]
@@ -314,24 +347,56 @@ mod tests {
     #[test]
     fn a_silent_machine_is_followed_by_its_counters() {
         let (mut queue, ready) = (Queue::default(), Status::default());
-        queue.push(coffee(ESPRESSO)).unwrap();
+        queue.push_recipe(&kim(false)).unwrap();
         step(&mut queue, &ready, 0);
         queue.counted(10);
-        assert!(queue.is_pouring());
+        // Le compteur augmente quand le café commence.
         queue.counted(11);
-        assert_eq!(queue.phase(), &Phase::Idle);
+        assert_eq!(step(&mut queue, &ready, START_MS), None);
+        assert!(queue.is_pouring());
+        step(&mut queue, &ready, START_MS + 1);
+        assert_eq!(queue.phase(), &Phase::Cup);
+    }
 
-        // Le lait puis le café, avec un court silence.
-        queue.push(coffee(FLAT_WHITE)).unwrap();
+    #[test]
+    fn a_pause_between_milk_and_coffee_is_not_the_end() {
+        let (mut queue, ready) = (Queue::default(), Status::default());
+        queue.push_recipe(&kim(true)).unwrap();
         step(&mut queue, &ready, 0);
-        for _ in 0..2 {
-            queue.progressed(Progress::Brewing("verse le lait"), 0);
-            queue.progressed(Progress::Idle, 0);
-            queue.progressed(Progress::Idle, 0);
-            assert!(queue.is_pouring());
+        queue.counted(11);
+        let pauses = [Progress::Busy, Progress::Other, Progress::Idle];
+        for (at, pause) in (0..).zip(pauses) {
+            let now_ms = at * 60_000;
+            queue.progressed(Progress::Brewing("verse le lait"), now_ms);
+            for second in 1..30 {
+                queue.progressed(pause, now_ms + second * 1_000);
+                assert_eq!((step(&mut queue, &ready, now_ms), queue.waiting().len()), (None, 2));
+            }
         }
-        queue.progressed(Progress::Idle, 0);
-        assert_eq!(queue.phase(), &Phase::Idle);
+        queue.progressed(Progress::Brewing("verse le café"), 200_000);
+        // Elle rince encore le lait.
+        queue.progressed(Progress::Done, 201_000);
+        queue.progressed(Progress::Busy, 230_000);
+        queue.progressed(Progress::Idle, 231_000);
+        assert!(queue.is_pouring());
+        queue.progressed(Progress::Idle, 231_000 + REST_MS);
+        assert_eq!((queue.phase(), queue.waiting().len()), (&Phase::Idle, 1));
+    }
+
+    #[test]
+    fn a_coffee_ends_even_without_a_clear_rest() {
+        let ready = Status::default();
+        for (last, least_ms) in [(Progress::Done, ENJOY_MS), (Progress::Idle, SILENCE_MS)] {
+            let mut queue = Queue::default();
+            queue.push(coffee(ESPRESSO)).unwrap();
+            step(&mut queue, &ready, 0);
+            queue.progressed(Progress::Brewing("verse le café"), 0);
+            queue.progressed(last, 0);
+            queue.progressed(last, least_ms - 1);
+            assert!(queue.is_pouring());
+            queue.progressed(last, least_ms);
+            assert_eq!(queue.phase(), &Phase::Idle);
+        }
     }
 
     #[test]
@@ -356,9 +421,11 @@ mod tests {
     fn a_drink_made_by_hand_goes_first() {
         let (mut queue, ready) = (Queue::default(), Status::default());
         queue.push(coffee(ESPRESSO)).unwrap();
-        let seen = Seen { status: Some(&ready), progress: Some(Progress::Brewing("moud le café")) };
-        assert_eq!(queue.advance(seen, None, 0), None);
-        assert!(matches!(queue.phase(), Phase::Blocked { .. }));
+        for progress in [Progress::Brewing("moud le café"), Progress::Busy] {
+            let seen = Seen { status: Some(&ready), progress: Some(progress) };
+            assert_eq!(queue.advance(seen, None, 0), None);
+            assert!(matches!(queue.phase(), Phase::Blocked { .. }));
+        }
         assert_eq!(step(&mut queue, &ready, 1), Some(ESPRESSO));
     }
 }

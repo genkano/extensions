@@ -95,8 +95,12 @@ impl Status {
 pub(crate) enum Progress {
     Idle,
     Brewing(&'static str),
+    /// Chauffe, rince ou patiente : avant, pendant ou après une boisson.
+    Busy,
     /// La machine dit de savourer.
     Done,
+    /// Une alerte ou un écran : ni une boisson, ni la fin d'une boisson.
+    Other,
 }
 
 impl Progress {
@@ -108,9 +112,11 @@ impl Progress {
             Some(0x34) => Self::Brewing("fait mousser le lait"),
             Some(0x37 | 0x3c) => Self::Brewing("verse le café"),
             Some(0x40 | 0x41) => Self::Brewing("verse l'eau"),
-            Some(0x3e) => Self::Done,
+            Some(0x15 | 0x20..=0x23) => Self::Busy,
+            Some(0x24 | 0x3e) => Self::Done,
             Some(0x38 | 0x3d | 0x42..=0x49) => Self::Brewing("prépare la boisson"),
-            _ => Self::Idle,
+            None | Some(0) => Self::Idle,
+            Some(_) => Self::Other,
         }
     }
 }
@@ -187,6 +193,14 @@ mod tests {
         assert_eq!(Status::read(&[]), Status::default());
         // Café prêt n'est pas une alerte.
         assert_eq!(Status::read(&[0, 0b0000_0100]), Status::default());
+    }
+
+    #[test]
+    fn a_pause_is_not_a_rest() {
+        assert_eq!(Progress::read(&[0x21, 0x2e]), Progress::Busy);
+        assert_eq!(Progress::read(&[0x3e, 0x2e]), Progress::Done);
+        assert_eq!(Progress::read(&[0x02]), Progress::Other);
+        assert_eq!((Progress::read(&[0, 0]), Progress::read(&[])), (Progress::Idle, Progress::Idle));
     }
 
     #[test]

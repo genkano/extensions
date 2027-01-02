@@ -129,7 +129,7 @@ async fn kim_gets_two_coffees_in_a_row() {
     adjust(&mut socket, "resume", Value::Null).await;
     shown(&url, &cookie, "line", "Aucun café en attente").await;
     let codes: Vec<_> = z8.lock().unwrap().orders.iter().map(|order| order[0]).collect();
-    assert_eq!(codes, [0x2e, 0x01]);
+    assert_eq!((codes, z8.lock().unwrap().ignored), (vec![0x2e, 0x01], 0));
 
     // Une machine retirée n'est plus dans la maison.
     assert_eq!(http(&url, "DELETE", &format!("{peers}/1"), &cookie, &Value::Null).await.0, 204);

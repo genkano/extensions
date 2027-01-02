@@ -483,15 +483,19 @@ mod tests {
 
         house.tap("pour-1", None).unwrap();
         assert!(!house.shows("resume"));
-        house.run(10);
+        // Elle chauffe entre le lait et le café : ce n'est pas la fin.
+        house.run(8);
+        assert!(house.read("state").starts_with("Flat White : la machine"), "{}", house.read("state"));
+        assert!(!house.shows("resume"));
+        house.run(20);
         assert_eq!(house.z8.orders.len(), 1);
         assert_eq!(house.z8.orders[0][0], 0x2e);
         assert_eq!(house.read("state"), "Place une tasse pour : Ristretto");
         house.run(600);
         assert_eq!(house.z8.orders.len(), 1);
         house.tap("resume", None).unwrap();
-        house.run(10);
-        assert_eq!((house.z8.orders.len(), house.z8.orders[1][0]), (2, 1));
+        house.run(28);
+        assert_eq!((house.z8.orders.len(), house.z8.orders[1][0], house.z8.ignored), (2, 1, 0));
         assert_eq!((house.read("state"), house.read("line")), ("Prête".into(), "Aucun café en attente".into()));
 
         // La recette est encore là après un redémarrage, pas la file.
@@ -501,13 +505,31 @@ mod tests {
     }
 
     #[test]
+    fn one_cup_gets_both_coffees_one_after_the_other() {
+        let mut house = House::new(Z8::default(), &[]);
+        house.tap("add", Some("46")).unwrap();
+        house.tap("add", Some("1")).unwrap();
+        house.tap("name", Some("Kim")).unwrap();
+        let device = DeviceId::new("z8").unwrap();
+        let outputs = house.controller.adjusted(1, &device, "same-cup", Some(&Reading::On(true)), house.now_ms);
+        house.follow(outputs);
+        house.tap("save", None).unwrap();
+        house.tap("pour-1", None).unwrap();
+        house.run(60);
+        assert_eq!((house.z8.orders.len(), house.z8.ignored), (2, 0));
+        assert_eq!(house.read("line"), "Aucun café en attente");
+    }
+
+    #[test]
     fn a_secretive_machine_still_ends_its_coffee() {
         let mut house = House::new(Z8::default(), &[]);
         house.z8.secretive = true;
         house.run(20);
         house.tap("make", None).unwrap();
         house.tap("make", None).unwrap();
-        house.run(30);
+        house.run(60);
+        assert_eq!((house.z8.orders.len(), house.shows("resume")), (1, false));
+        house.run(40);
         assert_eq!((house.z8.orders.len(), house.shows("resume")), (1, true));
     }
 

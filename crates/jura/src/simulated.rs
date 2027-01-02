@@ -3,8 +3,9 @@
 use crate::machine::{BEAT, COUNT_ORDER, COUNTS, PROGRESS, START, STATUS, characteristic};
 use crate::seal::{opened, scrambled, sealed};
 
-/// Ce que la machine montre d'une boisson, l'un après l'autre.
-const STEPS: [u8; 4] = [0x39, 0x3c, 0x34, 0x3e];
+/// Ce que la machine montre d'une boisson, à chaque lecture. Elle chauffe entre le lait et
+/// le café, et dit plusieurs fois de savourer.
+const STEPS: [u8; 13] = [0x21, 0x32, 0x34, 0x21, 0x21, 0x21, 0x21, 0x39, 0x3c, 0x3c, 0x3e, 0x3e, 0x3e];
 
 /// Une Z8.
 #[derive(Debug, Clone)]
@@ -17,6 +18,8 @@ pub struct Z8 {
     pub made: [u32; 64],
     /// Les demandes reçues, lisibles.
     pub orders: Vec<Vec<u8>>,
+    /// Les demandes ignorées, reçues pendant une autre boisson.
+    pub ignored: usize,
     /// Ne dit jamais où en est une boisson.
     pub secretive: bool,
     brewing: Option<(u8, usize)>,
@@ -42,6 +45,7 @@ impl Z8 {
             status: [0; 8],
             made,
             orders: Vec::new(),
+            ignored: 0,
             secretive: false,
             brewing: None,
             counting: 0,
@@ -64,14 +68,8 @@ impl Z8 {
         }
         if is(PROGRESS) {
             let Some((code, at)) = self.brewing.filter(|_| !self.secretive) else { return Some(with_key(&[0, 0])) };
-            let step = STEPS[at.min(STEPS.len() - 1)];
-            let answer = with_key(&[step, code]);
-            if step == 0x3e {
-                self.brewing = None;
-            } else {
-                self.brewing = Some((code, at + 1));
-            }
-            return Some(answer);
+            self.brewing = (at + 1 < STEPS.len()).then_some((code, at + 1));
+            return Some(with_key(&[STEPS[at], code]));
         }
         if is(COUNT_ORDER) {
             self.gathering = self.gathering.saturating_sub(1);
@@ -98,7 +96,9 @@ impl Z8 {
     pub fn write(&mut self, wanted: &str, data: &[u8]) -> bool {
         let is = |short: u16| wanted == characteristic(short);
         let Some(clear) = opened(data, self.key) else { return false };
-        if is(START) {
+        if is(START) && self.brewing.is_some() && !self.secretive {
+            self.ignored += 1;
+        } else if is(START) {
             let code = clear[0];
             self.orders.push(clear);
             self.made[usize::from(code)] += 1;
