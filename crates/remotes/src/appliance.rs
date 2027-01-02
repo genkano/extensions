@@ -61,6 +61,12 @@ const POWER: [Slot; 3] = [
     slot("on", "Allumer", Part::Main, Role::On),
     slot("off", "Éteindre", Part::Main, Role::Off),
 ];
+/// Le même bouton d'un climatiseur envoie presque toujours un signal pour allumer et un
+/// autre pour éteindre : ces deux touches passent avant celle qui fait les deux.
+const AIR_CONDITIONER: [Slot; 3] = {
+    let [toggle, on, off] = POWER;
+    [on, off, toggle]
+};
 const FIREPLACE: [Slot; 9] = {
     let [toggle, on, off] = POWER;
     [
@@ -130,7 +136,8 @@ impl Kind {
 
     pub(crate) fn slots(self) -> &'static [Slot] {
         match self {
-            Self::AirConditioner | Self::Other => &POWER,
+            Self::AirConditioner => &AIR_CONDITIONER,
+            Self::Other => &POWER,
             Self::Fireplace => &FIREPLACE,
             Self::Fan => &FAN,
             Self::Light => &LIGHT,

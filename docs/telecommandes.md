@@ -18,7 +18,9 @@ Un autre appareil ESPHome convient aussi, avec `infrared` ou `radio_frequency`. 
 3. Presse-la vers l'émetteur. Une touche radio se tient 6 secondes, le temps d'essayer chaque fréquence, puis se presse une seconde fois.
 4. Essaie-la dans l'onglet « Touches apprises ».
 
-Chaque touche d'un climatiseur envoie tous ses réglages à la fois. Ajoute donc une touche par réglage utile, comme « Froid 22 » : règle la télécommande un degré à côté, puis presse le bouton qui mène à 22.
+Chaque touche d'un climatiseur envoie tous ses réglages à la fois. Ajoute donc une touche par réglage utile, comme « Froid 22 » : règle la télécommande un degré à côté, puis presse le bouton qui mène à 22. N'y mets pas de minuterie : elle serait rejouée aussi.
+
+Le bouton marche/arrêt d'un climatiseur envoie le plus souvent deux signaux différents. Apprends « Allumer » quand la télécommande affiche l'arrêt, puis « Éteindre » quand elle affiche la marche, et laisse « même touche » de côté.
 
 ## Ses limites
 

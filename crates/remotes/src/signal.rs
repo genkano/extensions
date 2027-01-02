@@ -192,7 +192,7 @@ impl TryFrom<String> for Signal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::simulated::{held, nec};
+    use crate::simulated::{held, mitsubishi, nec};
 
     #[test]
     fn a_key_survives_a_poor_receiver() {
@@ -205,6 +205,34 @@ mod tests {
             assert!(kinds.len() <= 7, "{kinds:?}");
         }
         assert_eq!((clean.edges().len(), clean.repeat(), clean.air_ms()), (68, 1, 78));
+    }
+
+    /// Les octets d'une trame, comme les lit le climatiseur.
+    fn bytes(frame: &[u32]) -> Vec<u8> {
+        assert!(frame[0].abs_diff(3_500) < 100 && frame[1].abs_diff(1_700) < 100);
+        let bits: Vec<_> = frame[2..290].chunks(2).map(|pair| pair[1] > 800).collect();
+        bits.chunks(8).map(|byte| byte.iter().rev().fold(0, |all, bit| all << 1 | u8::from(*bit))).collect()
+    }
+
+    #[test]
+    fn a_long_air_conditioner_key_is_exact() {
+        // Froid à 22 degrés, à 11 h 30.
+        let cool = [0x23, 0xcb, 0x26, 0x01, 0x00, 0x20, 0x18, 0x06, 0x36, 0x40, 0x45, 0, 0, 0, 0, 0, 0];
+        let mut off = cool;
+        off[5] = 0;
+        for seed in 0..50 {
+            let signal = Signal::infrared(&mitsubishi(&cool, seed)).unwrap();
+            assert_eq!((signal.edges().len(), signal.repeat()), (584, 1));
+            let written = String::from(signal.clone());
+            assert!(written.len() < 700, "{written}");
+            let read = Signal::try_from(written).unwrap();
+            assert_eq!(read, signal);
+            let (first, second) = read.edges().split_at(292);
+            assert_eq!((&bytes(first)[..17], bytes(first)), (&cool[..], bytes(second)), "{seed}");
+            assert!(first[291].abs_diff(17_500) < 100);
+            // Allumer et éteindre sont deux signaux, même avec un seul bouton.
+            assert!(!signal.is(&Signal::infrared(&mitsubishi(&off, seed)).unwrap()), "{seed}");
+        }
     }
 
     #[test]

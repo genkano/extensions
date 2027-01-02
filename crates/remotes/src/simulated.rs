@@ -34,6 +34,16 @@ pub fn nec(code: u32, seed: u32) -> Vec<i32> {
     blurred([9_000, -4_500].into_iter().chain(bits).chain([560]), seed)
 }
 
+/// Une touche d'un climatiseur Mitsubishi Electric : 144 bits, l'heure comprise, envoyés
+/// deux fois. Les durées sont celles du composant `mitsubishi` d'ESPHome.
+pub fn mitsubishi(state: &[u8; 17], seed: u32) -> Vec<i32> {
+    let sum = state.iter().fold(0_u8, |sum, byte| sum.wrapping_add(*byte));
+    let bit = |byte: u8, at: u8| [430, if byte >> at & 1 == 1 { -1_250 } else { -390 }];
+    let bits = state.iter().copied().chain([sum]).flat_map(|byte| (0..8).flat_map(move |at| bit(byte, at)));
+    let frame: Vec<_> = [3_500, -1_700].into_iter().chain(bits).chain([430]).collect();
+    blurred(frame.iter().copied().chain([-17_500]).chain(frame.iter().copied()), seed)
+}
+
 /// Une touche radio de douze bits, répétée tant qu'elle est tenue.
 pub fn held(code: u32, times: usize, seed: u32) -> Vec<i32> {
     let bits = (0..12).rev().flat_map(|at| if code >> at & 1 == 1 { [1_050, -350] } else { [350, -1_050] });
