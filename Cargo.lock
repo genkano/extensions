@@ -588,6 +588,7 @@ dependencies = [
  "genkano-esphome",
  "genkano-jura",
  "genkano-link",
+ "genkano-remotes",
  "getrandom 0.4.4",
  "md-5",
  "mdns-sd",
@@ -630,6 +631,16 @@ source = "git+https://github.com/Genkano/genkano?tag=v0.9.0#e128ee6d0eb688eec8e5
 dependencies = [
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "genkano-remotes"
+version = "0.1.0"
+dependencies = [
+ "genkano-link",
+ "genkano-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

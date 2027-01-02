@@ -1,0 +1,215 @@
+# Un émetteur infrarouge et radio pour l'extension « Télécommandes » de Genkano.
+#
+# Écrit pour le LilyGO T-Embed CC1101, sans rien à souder. Avec un ESP32-S3 ordinaire, une
+# DEL infrarouge, un récepteur infrarouge (TSOP38238) et un module CC1101, changer les
+# broches ci-dessous, et donner des broches libres aux cinq dernières.
+#
+# 1. Écrire le réseau Wi-Fi, son mot de passe et une clé. Une clé se fait avec
+#    `openssl rand -base64 32`.
+# 2. Brancher la carte en USB, puis : pip install esphome && esphome run emetteur.yaml
+# 3. La poser à la vue des appareils infrarouges, et l'ajouter dans « Appareils » avec sa clé.
+#
+# Demande ESPHome 2026.12 ou plus.
+substitutions:
+  name: "emetteur"
+  friendly_name: "Émetteur"
+  wifi: "NOM DU WI-FI"
+  wifi_password: "MOT DE PASSE"
+  # Celle-ci est publique : la remplacer.
+  key: "cmVtcGxhY2UtbW9pLXBhci11bmUtdnJhaWUtY2xlISE="
+  infrared_out: GPIO2
+  infrared_in: GPIO1
+  radio_clock: GPIO11
+  radio_mosi: GPIO9
+  radio_miso: GPIO10
+  radio_select: GPIO12
+  radio_out: GPIO3   # GDO0
+  radio_in: GPIO38   # GDO2
+  # Le T-Embed change d'antenne selon la fréquence.
+  antenna_0: GPIO48
+  antenna_1: GPIO47
+  # Il alimente la radio par cette broche, et partage ses fils avec l'écran et la carte SD,
+  # qui doivent rester muets.
+  power: GPIO15
+  screen_select: GPIO41
+  card_select: GPIO13
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.12.0
+  on_boot:
+    # Après les broches, avant la radio, qui met un instant à s'allumer.
+    - priority: 700
+      then:
+        - output.turn_on: power
+        - output.turn_on: screen_select
+        - output.turn_on: card_select
+        - lambda: delay(10);
+    # Elle écoute dès qu'elle démarre : la faire taire.
+    - priority: -100
+      then:
+        - cc1101.set_idle: radio
+
+esp32:
+  board: esp32-s3-devkitc-1
+  # La plus petite mémoire des cartes S3 : ce programme démarre ainsi sur toutes.
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: ${wifi}
+  password: ${wifi_password}
+
+logger:
+
+# Les mises à jour suivantes passent par le Wi-Fi.
+ota:
+  - platform: esphome
+
+api:
+  encryption:
+    key: ${key}
+  actions:
+    # Genkano l'appelle quand il apprend une touche. Le reste du temps, la radio n'écoute
+    # pas : elle remplirait le réseau de bruit.
+    - action: listen_radio
+      variables:
+        frequency: float
+        seconds: int
+      then:
+        - if:
+            condition:
+              lambda: return seconds > 0 && frequency >= 300e6 && frequency <= 464e6;
+            then:
+              - script.execute:
+                  id: listen_band
+                  frequency: !lambda return frequency;
+                  seconds: !lambda return seconds;
+            else:
+              - script.stop: listen_band
+              - cc1101.set_idle: radio
+
+script:
+  - id: listen_band
+    mode: restart
+    parameters:
+      frequency: float
+      seconds: int
+    then:
+      - script.execute:
+          id: tune_radio
+          frequency: !lambda return frequency;
+      - cc1101.begin_rx: radio
+      - delay: !lambda return seconds * 1000;
+      - cc1101.set_idle: radio
+  - id: tune_radio
+    parameters:
+      frequency: float
+    then:
+      - output.turn_on: antenna_switch_1
+      - if:
+          condition:
+            lambda: return frequency < 380e6;
+          then:
+            - output.turn_off: antenna_switch_0
+          else:
+            - output.turn_on: antenna_switch_0
+      - cc1101.set_frequency:
+          id: radio
+          value: !lambda return frequency;
+
+output:
+  - platform: gpio
+    id: power
+    pin: ${power}
+  - platform: gpio
+    id: screen_select
+    pin: ${screen_select}
+  - platform: gpio
+    id: card_select
+    pin: ${card_select}
+  - platform: gpio
+    id: antenna_switch_0
+    pin: ${antenna_0}
+  - platform: gpio
+    id: antenna_switch_1
+    pin: ${antenna_1}
+
+spi:
+  clk_pin: ${radio_clock}
+  mosi_pin: ${radio_mosi}
+  miso_pin: ${radio_miso}
+
+cc1101:
+  id: radio
+  cs_pin: ${radio_select}
+  frequency: 433.92MHz
+  modulation_type: ASK/OOK
+  output_power: 10
+
+remote_transmitter:
+  - id: infrared_transmitter
+    pin: ${infrared_out}
+    carrier_duty_percent: 33%
+    rmt_symbols: 96
+  - id: radio_transmitter
+    pin: ${radio_out}
+    carrier_duty_percent: 100%
+    rmt_symbols: 96
+    on_transmit:
+      - cc1101.begin_tx: radio
+    on_complete:
+      - cc1101.set_idle: radio
+
+remote_receiver:
+  - id: infrared_receiver
+    pin:
+      number: ${infrared_in}
+      inverted: true
+    # Un climatiseur envoie souvent plusieurs morceaux, séparés par 10 à 30 ms.
+    idle: 32ms
+    use_dma: true
+    receive_symbols: 1000
+  - id: radio_receiver
+    pin: ${radio_in}
+    filter: 100us
+    # Plus court que le silence entre deux répétitions : chacune arrive aussitôt.
+    idle: 6ms
+    # Trop court pour une touche : du bruit.
+    filter_symbols: 11
+    rmt_symbols: 96
+    receive_symbols: 400
+
+infrared:
+  - platform: ir_rf_proxy
+    id: infrared_out
+    name: "Émetteur infrarouge"
+    remote_transmitter_id: infrared_transmitter
+  - platform: ir_rf_proxy
+    id: infrared_in
+    name: "Récepteur infrarouge"
+    receiver_frequency: 38kHz
+    remote_receiver_id: infrared_receiver
+
+radio_frequency:
+  - platform: ir_rf_proxy
+    id: radio_out
+    name: "Émetteur radio"
+    frequency: 433.92MHz
+    remote_transmitter_id: radio_transmitter
+    on_control:
+      - script.stop: listen_band
+      - if:
+          condition:
+            lambda: return x.get_frequency().has_value() && *x.get_frequency() >= 300000000;
+          then:
+            - script.execute:
+                id: tune_radio
+                frequency: !lambda return *x.get_frequency();
+  - platform: ir_rf_proxy
+    id: radio_in
+    name: "Récepteur radio"
+    frequency: 433.92MHz
+    remote_receiver_id: radio_receiver

@@ -1,0 +1,19 @@
+[package]
+name = "remotes"
+description = "Les appareils à télécommande infrarouge ou radio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+genkano-remotes.workspace = true
+genkano-kit = { workspace = true, features = ["model"] }
+genkano-link.workspace = true
+genkano-model.workspace = true
+
+[lints]
+workspace = true

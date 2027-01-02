@@ -10,6 +10,7 @@ Le code des extensions officielles que [Genkano](https://github.com/Genkano/genk
 | `eufy` | L'aspirateur d'un compte eufy |
 | `hilo` | Les appareils d'un compte Hilo |
 | `jura` | Une machine à café Jura, par un relais Bluetooth |
+| `remotes` | Un climatiseur, un foyer ou un ventilateur à télécommande infrarouge ou radio, par un [émetteur ESPHome](docs/telecommandes.md) |
 | `samsung-tv` | Les téléviseurs Samsung |
 | `tuya` | Les appareils d'un compte Smart Life ou Tuya Smart |
 | `wyze` | Les prises et les caméras d'un compte Wyze |

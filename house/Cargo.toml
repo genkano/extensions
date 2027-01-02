@@ -16,6 +16,7 @@ genkano-apple-tv = { path = "../crates/apple-tv", features = ["simulated"] }
 genkano-esphome = { workspace = true, features = ["simulated"] }
 genkano-jura = { path = "../crates/jura", features = ["simulated"] }
 genkano-link.workspace = true
+genkano-remotes = { path = "../crates/remotes", features = ["simulated"] }
 md-5.workspace = true
 mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
